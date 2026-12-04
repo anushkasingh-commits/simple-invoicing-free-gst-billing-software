@@ -56,6 +56,12 @@ describe('auto-picks keep a typed price', () => {
 });
 
 describe('"Add … as a new item"', () => {
+  it('opens the sheet with the line\'s price from the first-item button', () => {
+    expect(page).toContain(
+      '<FirstItemButton id={`invoice-product-${item.id}`} onClick={() => openProductCreateFromLine(\'\', item.id, sheetPriceFromLine(item, isSaleLike))} />',
+    );
+  });
+
   it('opens the sheet with the line\'s name and price, marked as the line\'s button', () => {
     expect(page).toContain("onAdd={() => openProductCreateFromLine(item.typedName?.trim() ?? '', item.id, sheetPriceFromLine(item, isSaleLike), true)}");
     useInvoiceComposerStore.getState().openProductCreateFromLine('Tata Salt 1kg', 2, ' 28 ', true);

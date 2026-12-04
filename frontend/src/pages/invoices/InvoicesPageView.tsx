@@ -2788,7 +2788,7 @@ export default function InvoicesPage() {
                       <div className="field composer-line__product">
                         <label htmlFor={`invoice-product-${item.id}`} className="sr-only">Item {index + 1}</label>
                         {index === 0 && composerQuery.data && products.length === 0 ? (
-                          <FirstItemButton id={`invoice-product-${item.id}`} onClick={() => openProductCreateFromLine('', item.id)} />
+                          <FirstItemButton id={`invoice-product-${item.id}`} onClick={() => openProductCreateFromLine('', item.id, sheetPriceFromLine(item, isSaleLike))} />
                         ) : (
                         <ProductCombobox
                           id={`invoice-product-${item.id}`}
