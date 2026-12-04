@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef } from 'react';
 import { Loader2, MoreHorizontal } from 'lucide-react';
 import useMediaQuery, { PHONE_QUERY } from '../hooks/useMediaQuery';
 import ModalCloseButton from './ModalCloseButton';
+import { PDF_BUSY_TITLE } from '../utils/pdfDownload';
 
 // Stable identity, so the click-outside effect does not resubscribe on every
 // render of a preview that passes no menu handler at all.
@@ -21,9 +22,9 @@ export type PreviewAction = {
    */
   overflowOnPhone?: boolean;
   /**
-   * Waiting on the server: the button is disabled, shows a spinner instead of its icon
-   * and `busyLabel` instead of its label, and keeps full colour. Its `label` stays the
-   * same, so the button is not remounted and keyboard focus stays where it is.
+   * Waiting on the server: the button is `aria-disabled` (not `disabled`, so it keeps keyboard
+   * focus) and ignores clicks, shows a spinner instead of its icon and `busyLabel` instead of
+   * its label, and keeps full colour. Its `label` stays the same, so the button is not remounted.
    */
   busy?: boolean;
   /** Shown while `busy`. Short, so it fits the phone button (about 128px). */
@@ -32,7 +33,19 @@ export type PreviewAction = {
   busyTitle?: string;
 };
 
-const buttonClass = (base: string, action: PreviewAction) => (action.busy ? `${base} is-busy` : base);
+const buttonClass = (base: string, action: PreviewAction) => {
+  const classes = [base];
+  if (action.busy) classes.push('is-busy');
+  // Same width idle and busy, so the row does not shift when the label changes.
+  if (action.busyLabel) classes.push('button--keep-width');
+  return classes.join(' ');
+};
+
+/** A busy action ignores clicks; the button stays focusable (aria-disabled, not disabled). */
+const clickHandler = (action: PreviewAction) => () => {
+  if (action.busy) return;
+  action.onClick();
+};
 
 const actionTitle = (action: PreviewAction) =>
   action.busy ? (action.busyTitle ?? action.busyLabel ?? action.label) : (action.title ?? action.label);
@@ -150,12 +163,21 @@ export default function PreviewToolbar({
   const phoneMenu = isPhone ? secondary.filter((action) => action.overflowOnPhone) : [];
   const hasMenu = phoneMenu.length > 0 || menu.length > 0 || Boolean(menuExtra);
 
+  const busyAction = [primary, ...secondary, ...menu].find((action) => action.busy);
+  // Always rendered, so a screen reader hears the change when it fills in.
+  const liveRegion = (
+    <span className="sr-only" role="status" aria-live="polite">
+      {busyAction ? PDF_BUSY_TITLE : ''}
+    </span>
+  );
+
   const primaryButton = (
     <button
       type="button"
       className={buttonClass('button button--primary', primary)}
-      onClick={primary.onClick}
-      disabled={primary.disabled || primary.busy}
+      onClick={clickHandler(primary)}
+      disabled={primary.disabled}
+      aria-disabled={primary.busy ? 'true' : undefined}
       aria-busy={primary.busy ? 'true' : undefined}
       title={actionTitle(primary)}
       aria-label={actionTitle(primary)}
@@ -169,8 +191,9 @@ export default function PreviewToolbar({
       key={action.label}
       type="button"
       className={buttonClass('button button--ghost', action)}
-      onClick={action.onClick}
-      disabled={action.disabled || action.busy}
+      onClick={clickHandler(action)}
+      disabled={action.disabled}
+      aria-disabled={action.busy ? 'true' : undefined}
       aria-busy={action.busy ? 'true' : undefined}
       title={actionTitle(action)}
       aria-label={actionTitle(action)}
@@ -185,8 +208,9 @@ export default function PreviewToolbar({
       type="button"
       className="action-dropdown__item"
       role="menuitem"
-      onClick={() => runAndClose(action)}
-      disabled={action.disabled || action.busy}
+      onClick={() => { if (!action.busy) runAndClose(action); }}
+      disabled={action.disabled}
+      aria-disabled={action.busy ? 'true' : undefined}
       aria-busy={action.busy ? 'true' : undefined}
       aria-label={actionTitle(action)}
     >
@@ -252,6 +276,7 @@ export default function PreviewToolbar({
 
         <div className="preview-actions no-print">
           {meta ? <p className="muted-text preview-header__meta">{meta}</p> : null}
+          {liveRegion}
           <div className="preview-toolbar preview-toolbar--phone">
             <div className="preview-toolbar__row">
               {primaryButton}
@@ -279,6 +304,7 @@ export default function PreviewToolbar({
 
       <div className="preview-header__actions">
         <div className="button-row preview-toolbar">
+          {liveRegion}
           {primaryButton}
           {rowActions.map(actionButton)}
           {overflow}

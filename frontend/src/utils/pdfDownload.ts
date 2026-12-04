@@ -6,6 +6,8 @@ export const PDF_BUSY_LABEL = 'Preparing…';
 /** The accessible name and tooltip of the busy button. */
 export const PDF_BUSY_TITLE = 'Preparing PDF';
 export const PDF_DOWNLOAD_FAILED = "Couldn't make the PDF. Check your internet and try again.";
+/** How long a PDF request may take. The shared client keeps 10 s for everything else. */
+export const PDF_REQUEST_TIMEOUT_MS = 30000;
 
 /** The name the browser saves a file under: it turns `/` into `_` itself, so say that. */
 export function pdfFileNameFor(prefix: string, number: string | number): string {
@@ -29,17 +31,19 @@ export function beginOnce(flag: { current: boolean }): boolean {
 
 /**
  * What to tell the person when the PDF could not be made. A request that got no answer
- * (axios says "Network Error"), or an answer with nothing readable in it, gets the plain
- * sentence. A reason the server did send is shown as it is.
+ * (axios says "Network Error" or "timeout of 30000ms exceeded"), a server error (5xx), or an
+ * answer with nothing readable in it, gets the plain sentence. A reason the server sent with
+ * a 4xx answer is shown as it is.
  */
 export async function pdfDownloadErrorMessage(error: unknown): Promise<string> {
   if (axios.isAxiosError(error)) {
-    if (!error.response) return PDF_DOWNLOAD_FAILED;
+    if (!error.response || error.response.status >= 500) return PDF_DOWNLOAD_FAILED;
     return getBlobErrorMessage(error, PDF_DOWNLOAD_FAILED);
   }
   // Thrown by fetchQuotationPdf / fetchDeliveryChallanPdf (see toBlobRequestError).
-  if (error instanceof Error && error.message && (error as { noResponse?: boolean }).noResponse !== true) {
-    return error.message;
+  if (error instanceof Error && error.message) {
+    const { noResponse, status } = error as { noResponse?: boolean; status?: number };
+    if (noResponse !== true && !(typeof status === 'number' && status >= 500)) return error.message;
   }
   return PDF_DOWNLOAD_FAILED;
 }

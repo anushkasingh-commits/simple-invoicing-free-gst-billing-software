@@ -2297,6 +2297,22 @@ input[type='radio'] {
   cursor: wait;
 }
 
+/* The same, for the busy button that stays focusable (aria-disabled instead of disabled, #1392).
+   It is not :disabled, so it needs no un-greying; it only keeps the wait cursor and does not lift on hover. */
+.button.is-busy[aria-disabled="true"] {
+  opacity: 1;
+  filter: none;
+  cursor: wait;
+  transform: none;
+}
+
+/* A button whose label changes while busy keeps its width (#1392): "Preparing…" measures 134px. */
+@media (min-width: 768px) {
+  .button--keep-width {
+    min-width: 8.5rem;
+  }
+}
+
 /* The spinner of a button waiting on the server (#1371). Same size as the icon it replaces,
    so the button does not change size; nowrap keeps "Preparing…" on one line. */
 .button.is-busy {
@@ -2577,6 +2593,18 @@ input[type='radio'] {
   body:has(.modal-overlay) .toast-stack:not(.toast-stack--app) {
     top: auto;
     bottom: 8px;
+  }
+}
+
+/* A preview dialog's buttons are top right, where the stack sits, so while one is open the
+   stack goes to the bottom centre. The update prompt is bottom right, the sidebar bottom left (#1392). */
+@media (min-width: 768px) {
+  body:has(.modal-panel--invoice-preview) .toast-stack:not(.toast-stack--app) {
+    top: auto;
+    bottom: 24px;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
   }
 }
 

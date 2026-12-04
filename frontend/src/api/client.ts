@@ -416,8 +416,8 @@ export async function getBlobErrorMessage(error: unknown, fallback = 'Something 
   return (await getApiErrorDetails(error, fallback)).message;
 }
 
-/** An Error carrying the decoded message, plus whether the request got no answer at all. */
-export type BlobRequestError = Error & { noResponse: boolean };
+/** An Error carrying the decoded message, plus whether the request got no answer at all, and the HTTP status if it did. */
+export type BlobRequestError = Error & { noResponse: boolean; status?: number };
 
 /**
  * The Error a blob request throws: the server's own message (see getBlobErrorMessage),
@@ -425,7 +425,10 @@ export type BlobRequestError = Error & { noResponse: boolean };
  */
 export async function toBlobRequestError(error: unknown, fallback: string): Promise<BlobRequestError> {
   const message = await getBlobErrorMessage(error, fallback);
-  return Object.assign(new Error(message), { noResponse: axios.isAxiosError(error) && !error.response });
+  return Object.assign(new Error(message), {
+    noResponse: axios.isAxiosError(error) && !error.response,
+    status: axios.isAxiosError(error) ? error.response?.status : undefined,
+  });
 }
 
 export function cleanParams(params: Record<string, unknown>) {

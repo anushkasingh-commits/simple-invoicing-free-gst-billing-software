@@ -2,6 +2,7 @@ import { AxiosError, AxiosHeaders } from 'axios';
 import { describe, expect, test } from 'vitest';
 import {
   PDF_DOWNLOAD_FAILED,
+  PDF_REQUEST_TIMEOUT_MS,
   beginOnce,
   pdfDownloadErrorMessage,
   pdfDownloadedMessage,
@@ -72,6 +73,41 @@ describe('pdfDownloadErrorMessage', () => {
 
     const noAnswer = await toBlobRequestError(axiosError(), PDF_DOWNLOAD_FAILED);
     expect(await pdfDownloadErrorMessage(noAnswer)).toBe(PDF_DOWNLOAD_FAILED);
+  });
+
+  test('a timeout gets the plain sentence, not "timeout of 30000ms exceeded"', async () => {
+    const config = { headers: new AxiosHeaders() };
+    const timeout = new AxiosError('timeout of 30000ms exceeded', 'ECONNABORTED', config, {});
+    expect(await pdfDownloadErrorMessage(timeout)).toBe(PDF_DOWNLOAD_FAILED);
+    expect(PDF_REQUEST_TIMEOUT_MS).toBe(30000);
+  });
+
+  test('offline gets the plain sentence, not "Network Error"', async () => {
+    const message = await pdfDownloadErrorMessage(axiosError());
+    expect(message).toBe(PDF_DOWNLOAD_FAILED);
+    expect(message).not.toMatch(/Network Error/);
+  });
+
+  test('a 502 with a JSON message still gets the plain sentence', async () => {
+    const blob = new Blob([JSON.stringify({ detail: 'upstream connect error' })], { type: 'application/json' });
+    expect(await pdfDownloadErrorMessage(axiosError({ status: 502, data: blob }))).toBe(PDF_DOWNLOAD_FAILED);
+  });
+
+  test('a 502 without a message gets the plain sentence', async () => {
+    const blob = new Blob([''], { type: 'text/plain' });
+    expect(await pdfDownloadErrorMessage(axiosError({ status: 502, data: blob }))).toBe(PDF_DOWNLOAD_FAILED);
+  });
+
+  test('a 404 with a reason shows the reason', async () => {
+    const blob = new Blob([JSON.stringify({ detail: 'Invoice not found' })], { type: 'application/json' });
+    expect(await pdfDownloadErrorMessage(axiosError({ status: 404, data: blob }))).toBe('Invoice not found');
+  });
+
+  test('quotation and challan fetchers: a 5xx with a message gets the plain sentence', async () => {
+    const blob = new Blob([JSON.stringify({ detail: 'database is down' })], { type: 'application/json' });
+    const serverError = await toBlobRequestError(axiosError({ status: 500, data: blob }), PDF_DOWNLOAD_FAILED);
+    expect(serverError.status).toBe(500);
+    expect(await pdfDownloadErrorMessage(serverError)).toBe(PDF_DOWNLOAD_FAILED);
   });
 
   test('anything else gets the plain sentence', async () => {
