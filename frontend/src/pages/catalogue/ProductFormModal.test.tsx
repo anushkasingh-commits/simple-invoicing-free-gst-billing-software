@@ -316,6 +316,20 @@ describe('Turn on stock counting (issue 1310)', () => {
     expect(currentStockProblem('25')).toBe('');
   });
 
+  test('decimals: whole numbers unless fractions are allowed, 3 places, and the stored maximum', () => {
+    const whole = { allowDecimal: false, name: 'Rice', unit: 'Kg' };
+    const frac = { allowDecimal: true, name: 'Rice', unit: 'Kg' };
+    expect(currentStockProblem('2.5', whole)).toBe('Rice is counted in whole Kg — enter a whole number.');
+    expect(currentStockProblem('2.0', whole)).toBe('');
+    expect(currentStockProblem('2.5', frac)).toBe('');
+    expect(currentStockProblem('1.234', frac)).toBe('');
+    expect(currentStockProblem('1.2340', frac)).toBe('');
+    expect(currentStockProblem('1.2345', frac)).toBe('Quantity can have at most 3 decimal places');
+    expect(currentStockProblem('999999999.999', frac)).toBe('');
+    expect(currentStockProblem('1000000000', frac)).toBe("Stock can't go above 999,999,999.999.");
+    expect(currentStockProblem('-0.5', frac)).toBe('Enter 0 or more.');
+  });
+
   test('a new product has no such question (its Opening stock section is unchanged)', () => {
     const { html } = render({ countsStock: false });
     expect(html).not.toContain('product-current-stock');

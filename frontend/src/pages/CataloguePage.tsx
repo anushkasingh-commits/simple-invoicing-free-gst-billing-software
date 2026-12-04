@@ -606,7 +606,11 @@ export default function CataloguePage() {
           template={formTemplate}
           initialFocus={formFocus}
           countsStock={countsStock}
-          onCancel={() => setFormOpen(false)}
+          onCancel={(changed) => {
+            setFormOpen(false);
+            // The product saved before the stock step failed: the row has changed.
+            if (changed) void loadData();
+          }}
           onSaved={(message) => {
             setFormOpen(false);
             setSuccess(message);

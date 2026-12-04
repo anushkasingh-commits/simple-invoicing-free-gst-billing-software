@@ -8,6 +8,7 @@ import type { Product, ProductCreate } from '../../types/api';
 import SerialChips from '../invoices/components/SerialChips';
 import type { CatalogueRow } from './types';
 import GstRateSelect from './GstRateSelect';
+import { saveEditedProduct, type SavedProduct } from './saveProductStock';
 import {
   NO_STOCK_SAVED_NOTE,
   NO_STOCK_WARNING,
@@ -66,7 +67,8 @@ type ProductFormModalProps = {
    * stock" checkbox (the "Not tracked · Turn on" cell). Otherwise the first field.
    */
   initialFocus?: 'stock' | null;
-  onCancel: () => void;
+  /** `changed` is true when the product was already saved before the form closed. */
+  onCancel: (changed?: boolean) => void;
   onSaved: (message: string) => void;
   /**
    * Turning on serial tracking for a product that already holds stock owes one
@@ -177,7 +179,7 @@ export default function ProductFormModal({
   row,
   template = null,
   initialFocus = null,
-  onCancel,
+  onCancel: onCancelProp,
   onSaved,
   onNeedsSerialBackfill,
   onConfigureBom,
@@ -212,11 +214,13 @@ export default function ProductFormModal({
   // quantity field must survive a retry after the product itself saved.
   const [countedAtOpen] = useState(() => row?.maintain_inventory ?? true);
   const [stockNow, setStockNow] = useState('');
-  // The product update went through and only the stock step is left to retry.
-  const productSaved = useRef(false);
+  // What the last product update sent, and what it answered: a retry skips the
+  // product calls only when nothing changed since.
+  const savedRef = useRef<SavedProduct | null>(null);
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
   const stockCheckRef = useRef<HTMLInputElement | null>(null);
 
+  const onCancel = () => onCancelProp(savedRef.current !== null);
   useEscapeClose(onCancel);
 
   useEffect(() => {
@@ -263,10 +267,6 @@ export default function ProductFormModal({
       : Number(form.initial_quantity || 0);
   const noOpeningStock = !isEdit && startsWithNoStock(form.maintain_inventory, openingQuantity);
 
-  const asksStock = isEdit && asksCurrentStock(countedAtOpen, form.maintain_inventory, form.track_serials);
-  const stockNowProblem = asksStock ? currentStockProblem(stockNow) : '';
-  const startingStock = asksStock && !stockNowProblem ? Number(stockNow || 0) : 0;
-
   const shows = (field: AdvancedField) => isAdvancedFieldVisible(field, nextPinned, prefs);
   const hiddenAdvanced = ADVANCED_FIELDS.filter((field) => !shows(field));
   const showsBehaviour = (['maintain_inventory', 'allow_decimal', 'track_serials', 'is_producable'] as const).some(shows);
@@ -278,6 +278,12 @@ export default function ProductFormModal({
 
   const unitIsCustom = !UNIT_OPTIONS.includes(form.unit) || form.unit === CUSTOM_UNIT_VALUE;
   const resolvedUnit = unitIsCustom ? customUnit.trim() : form.unit;
+
+  const asksStock = isEdit && asksCurrentStock(countedAtOpen, form.maintain_inventory, form.track_serials);
+  const stockNowProblem = asksStock
+    ? currentStockProblem(stockNow, { allowDecimal: form.allow_decimal, name: row?.name, unit: resolvedUnit || 'Pieces' })
+    : '';
+  const startingStock = asksStock && !stockNowProblem ? Number(stockNow || 0) : 0;
 
   function buildPayload(): ProductCreate {
     return {
@@ -386,38 +392,36 @@ export default function ProductFormModal({
       setError('');
 
       if (isEdit && row) {
-        let updatedProduct: Product | null = null;
-        if (!productSaved.current) {
-          const updated = await api.put<Product>(`/products/${row.id}`, payload);
-          // The attribute endpoint does not carry these two, so they follow in the
-          // catalogue update that owns them.
-          await api.put(`/products/${row.id}/with-inventory`, {
+        const outcome = await saveEditedProduct({
+          api,
+          productId: row.id,
+          payload,
+          extras: {
             purchase_price: form.purchase_price === '' ? 0 : Number(form.purchase_price),
             reorder_level: form.reorder_level === '' ? 0 : Number(form.reorder_level),
-          });
-          productSaved.current = true;
-          updatedProduct = updated.data;
+          },
+          // The typed number is the resulting stock, so it is compared with what the
+          // server holds now and only the difference is posted.
+          stock: asksStock ? startingStock : null,
+          saved: savedRef.current,
+          note: CURRENT_STOCK_NOTE,
+        });
+        savedRef.current = outcome.saved;
+        if (outcome.stockError) {
+          submitGuard.release();
+          setSubmitting(false);
+          // A network failure or 5xx keeps the spec's line; a refusal says why.
+          setError(
+            isConnectionOrServerError(outcome.stockError)
+              ? CURRENT_STOCK_FAILED
+              : getApiErrorMessage(outcome.stockError, CURRENT_STOCK_FAILED),
+          );
+          return;
         }
-        if (startingStock > 0) {
-          // The product counts stock now, so the opening quantity goes in as one
-          // audited adjustment. Failing here keeps the form open for a retry of
-          // this step alone.
-          try {
-            await api.post('/inventory/adjust', {
-              product_id: row.id,
-              quantity: startingStock,
-              note: CURRENT_STOCK_NOTE,
-            });
-          } catch {
-            submitGuard.release();
-            setSubmitting(false);
-            setError(CURRENT_STOCK_FAILED);
-            return;
-          }
-        }
-        const madeCode = payload.sku || !updatedProduct ? '' : ` Item code: ${updatedProduct.sku}.`;
+        const product = outcome.saved.product;
+        const madeCode = payload.sku ? '' : ` Item code: ${product.sku}.`;
         const stockNote = startingStock > 0 ? ` ${startingStock} ${resolvedUnit || 'Pieces'} in stock.` : '';
-        onSaved(`${savedMessage(`${payload.name} updated.${madeCode}`, updatedProduct)}${stockNote}`);
+        onSaved(`${savedMessage(`${payload.name} updated.${madeCode}`, product)}${stockNote}`);
       } else {
         const created = await api.post<Product>('/products/', payload);
         // Only a new product records habits: editing one reflects that product.

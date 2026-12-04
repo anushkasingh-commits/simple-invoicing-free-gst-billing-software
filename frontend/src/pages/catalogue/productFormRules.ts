@@ -75,8 +75,33 @@ export const CURRENT_STOCK_ZERO_WARNING = 'With 0 in stock, bills for this item 
 export const CURRENT_STOCK_NOTE = 'Opening stock when counting was turned on';
 export const CURRENT_STOCK_FAILED = 'Stock counting is on, but we could not save the quantity. Try Save again.';
 
-export function currentStockProblem(value: string): string {
-  return value.trim() !== '' && Number(value) < 0 ? CURRENT_STOCK_NEGATIVE : '';
+/** The most stock the server stores (NUMERIC(12, 3)); the same wording it answers with. */
+export const STOCK_LIMIT = 999_999_999.999;
+
+/**
+ * What is wrong with the number typed for "How many do you have now?", said before
+ * anything is sent so a product is never saved only for the stock step to be
+ * refused. Whole numbers unless the product allows fractions, at most 3 decimal
+ * places, 0 or more, and within what the server stores. The wording is the app's
+ * own: the spec's for a negative, the stock-adjust form's for a fraction, the
+ * server's for the other two.
+ */
+export function currentStockProblem(
+  value: string,
+  product: { allowDecimal?: boolean; name?: string; unit?: string } = {},
+): string {
+  const text = value.trim();
+  if (text === '') return '';
+  const number = Number(text);
+  if (!Number.isFinite(number)) return '';
+  if (number < 0) return CURRENT_STOCK_NEGATIVE;
+  if (!product.allowDecimal && !Number.isInteger(number)) {
+    return `${product.name || 'This product'} is counted in whole ${product.unit || 'Pieces'} — enter a whole number.`;
+  }
+  const places = text.includes('e') || text.includes('E') ? 0 : (text.split('.')[1] ?? '').replace(/0+$/, '').length;
+  if (places > 3) return 'Quantity can have at most 3 decimal places';
+  if (number > STOCK_LIMIT) return "Stock can't go above 999,999,999.999.";
+  return '';
 }
 
 export const NO_STOCK_SAVED_NOTE =
