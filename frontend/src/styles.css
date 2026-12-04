@@ -1007,6 +1007,22 @@ input[type='radio'] {
 }
 
 /* A warning that carries its own way out: the sentence, then the button beneath it. */
+.field-with-unit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.field-with-unit .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.field-with-unit__unit {
+  flex: none;
+  font-weight: 600;
+}
+
 .field-warning--action {
   flex-direction: column;
   align-items: stretch;

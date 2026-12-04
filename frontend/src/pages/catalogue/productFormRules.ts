@@ -59,6 +59,26 @@ export function startsWithNoStock(tracksStock: boolean, openingQuantity: number)
 export const NO_STOCK_WARNING =
   'You are tracking stock for this item but starting with 0, so you will not be able to sell it until you add stock. Enter how many you have now, or stop tracking stock if you do not count this item.';
 
+/**
+ * Turning stock counting on for an existing product asks how many are in stock
+ * (#1310). Only when counting was off when the form opened (not "is off now", so
+ * the field survives a retry after the product saved), and not with serial
+ * numbers, whose backfill sheet covers it.
+ */
+export function asksCurrentStock(countedAtOpen: boolean, maintainInventory: boolean, trackSerials: boolean): boolean {
+  return !countedAtOpen && maintainInventory && !trackSerials;
+}
+
+export const CURRENT_STOCK_NEGATIVE = 'Enter 0 or more.';
+export const CURRENT_STOCK_HELPER = "We'll start counting from this number. Sales will reduce it.";
+export const CURRENT_STOCK_ZERO_WARNING = 'With 0 in stock, bills for this item will be refused until you add stock.';
+export const CURRENT_STOCK_NOTE = 'Opening stock when counting was turned on';
+export const CURRENT_STOCK_FAILED = 'Stock counting is on, but we could not save the quantity. Try Save again.';
+
+export function currentStockProblem(value: string): string {
+  return value.trim() !== '' && Number(value) < 0 ? CURRENT_STOCK_NEGATIVE : '';
+}
+
 export const NO_STOCK_SAVED_NOTE =
   'It has 0 in stock, so add stock before you sell it (Update stock on the invoice screen, or the catalogue).';
 

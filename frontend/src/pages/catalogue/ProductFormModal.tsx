@@ -11,6 +11,12 @@ import GstRateSelect from './GstRateSelect';
 import {
   NO_STOCK_SAVED_NOTE,
   NO_STOCK_WARNING,
+  CURRENT_STOCK_FAILED,
+  CURRENT_STOCK_HELPER,
+  CURRENT_STOCK_NOTE,
+  CURRENT_STOCK_ZERO_WARNING,
+  asksCurrentStock,
+  currentStockProblem,
   STOCK_NOT_COUNTED_NOTE,
   hsnProblem,
   errorAfterHsnEdit,
@@ -26,6 +32,7 @@ import {
   ADVANCED_FIELD_LABELS,
   type AdvancedField,
   isAdvancedFieldVisible,
+  pinAdvancedFields,
   readProductFormPrefs,
   updateProductFormPrefs,
   usedAdvancedFields,
@@ -196,6 +203,17 @@ export default function ProductFormModal({
   // A network failure or a 5xx, shown under the button with the typed values kept.
   const [saveFailed, setSaveFailed] = useState(false);
   const [prefs, setPrefs] = useState(readProductFormPrefs);
+  // Which advanced fields sit in the open part: decided when the form opens and
+  // only ever added to, so a ticked checkbox never moves into "More options".
+  const [pinned, setPinned] = useState(() => pinAdvancedFields(new Set(), form, prefs));
+  const nextPinned = pinAdvancedFields(pinned, form, prefs);
+  if (nextPinned !== pinned) setPinned(nextPinned);
+  // Whether the product counted stock when the form opened, not now: the
+  // quantity field must survive a retry after the product itself saved.
+  const [countedAtOpen] = useState(() => row?.maintain_inventory ?? true);
+  const [stockNow, setStockNow] = useState('');
+  // The product update went through and only the stock step is left to retry.
+  const productSaved = useRef(false);
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
   const stockCheckRef = useRef<HTMLInputElement | null>(null);
 
@@ -221,6 +239,8 @@ export default function ProductFormModal({
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+    // Unticking drops the number typed for the stock question.
+    if (key === 'maintain_inventory' && value === false) setStockNow('');
   }
 
   /** Serial tracking rules out fractional units and cannot run without stock. */
@@ -243,7 +263,11 @@ export default function ProductFormModal({
       : Number(form.initial_quantity || 0);
   const noOpeningStock = !isEdit && startsWithNoStock(form.maintain_inventory, openingQuantity);
 
-  const shows = (field: AdvancedField) => isAdvancedFieldVisible(field, form, prefs);
+  const asksStock = isEdit && asksCurrentStock(countedAtOpen, form.maintain_inventory, form.track_serials);
+  const stockNowProblem = asksStock ? currentStockProblem(stockNow) : '';
+  const startingStock = asksStock && !stockNowProblem ? Number(stockNow || 0) : 0;
+
+  const shows = (field: AdvancedField) => isAdvancedFieldVisible(field, nextPinned, prefs);
   const hiddenAdvanced = ADVANCED_FIELDS.filter((field) => !shows(field));
   const showsBehaviour = (['maintain_inventory', 'allow_decimal', 'track_serials', 'is_producable'] as const).some(shows);
 
@@ -279,8 +303,8 @@ export default function ProductFormModal({
   }
 
   /** A code GST doesn't list still saves, but the owner should hear it now, not at filing. */
-  function savedMessage(message: string, product: Product): string {
-    const notes = [product.hsn_warning, !isEdit && noOpeningStock ? NO_STOCK_SAVED_NOTE : null].filter(Boolean);
+  function savedMessage(message: string, product: Product | null): string {
+    const notes = [product?.hsn_warning, !isEdit && noOpeningStock ? NO_STOCK_SAVED_NOTE : null].filter(Boolean);
     return notes.length ? `${message} ${notes.join(' ')}` : message;
   }
 
@@ -334,6 +358,12 @@ export default function ProductFormModal({
     }
     setFlagged([]);
 
+    if (stockNowProblem) {
+      setError('');
+      setReveal({ id: 'product-current-stock' });
+      return;
+    }
+
     const message = validate();
     if (message) {
       setError(message);
@@ -356,15 +386,38 @@ export default function ProductFormModal({
       setError('');
 
       if (isEdit && row) {
-        const updated = await api.put<Product>(`/products/${row.id}`, payload);
-        // The attribute endpoint does not carry these two, so they follow in the
-        // catalogue update that owns them.
-        await api.put(`/products/${row.id}/with-inventory`, {
-          purchase_price: form.purchase_price === '' ? 0 : Number(form.purchase_price),
-          reorder_level: form.reorder_level === '' ? 0 : Number(form.reorder_level),
-        });
-        const madeCode = payload.sku ? '' : ` Item code: ${updated.data.sku}.`;
-        onSaved(savedMessage(`${payload.name} updated.${madeCode}`, updated.data));
+        let updatedProduct: Product | null = null;
+        if (!productSaved.current) {
+          const updated = await api.put<Product>(`/products/${row.id}`, payload);
+          // The attribute endpoint does not carry these two, so they follow in the
+          // catalogue update that owns them.
+          await api.put(`/products/${row.id}/with-inventory`, {
+            purchase_price: form.purchase_price === '' ? 0 : Number(form.purchase_price),
+            reorder_level: form.reorder_level === '' ? 0 : Number(form.reorder_level),
+          });
+          productSaved.current = true;
+          updatedProduct = updated.data;
+        }
+        if (startingStock > 0) {
+          // The product counts stock now, so the opening quantity goes in as one
+          // audited adjustment. Failing here keeps the form open for a retry of
+          // this step alone.
+          try {
+            await api.post('/inventory/adjust', {
+              product_id: row.id,
+              quantity: startingStock,
+              note: CURRENT_STOCK_NOTE,
+            });
+          } catch {
+            submitGuard.release();
+            setSubmitting(false);
+            setError(CURRENT_STOCK_FAILED);
+            return;
+          }
+        }
+        const madeCode = payload.sku || !updatedProduct ? '' : ` Item code: ${updatedProduct.sku}.`;
+        const stockNote = startingStock > 0 ? ` ${startingStock} ${resolvedUnit || 'Pieces'} in stock.` : '';
+        onSaved(`${savedMessage(`${payload.name} updated.${madeCode}`, updatedProduct)}${stockNote}`);
       } else {
         const created = await api.post<Product>('/products/', payload);
         // Only a new product records habits: editing one reflects that product.
@@ -695,6 +748,40 @@ export default function ProductFormModal({
                         ? 'Required while serial tracking is on.'
                         : 'Turn off for services and anything you do not count. If it is on, you can only sell what you have in stock.'}
                     </p>
+
+                    {asksStock ? (
+                      <label className="field" htmlFor="product-current-stock">
+                        <span>How many do you have now?</span>
+                        <div className="field-with-unit">
+                          <input
+                            id="product-current-stock"
+                            className="input"
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step={form.allow_decimal ? '0.001' : '1'}
+                            placeholder="0"
+                            value={stockNow}
+                            onChange={(e) => setStockNow(e.target.value)}
+                            {...(stockNowProblem
+                              ? { 'aria-invalid': true as const, 'aria-describedby': 'product-current-stock-error' }
+                              : {})}
+                          />
+                          <span className="field-with-unit__unit">{resolvedUnit || 'Pieces'}</span>
+                        </div>
+                        {stockNowProblem ? (
+                          <p className="field-error field-error--block" id="product-current-stock-error" role="alert">
+                            {stockNowProblem}
+                          </p>
+                        ) : startingStock > 0 ? (
+                          <p className="field-hint">{CURRENT_STOCK_HELPER}</p>
+                        ) : (
+                          <p className="field-warning" role="status" data-testid="product-current-stock-warning">
+                            {CURRENT_STOCK_ZERO_WARNING}
+                          </p>
+                        )}
+                      </label>
+                    ) : null}
                   </>
                 ) : null}
 

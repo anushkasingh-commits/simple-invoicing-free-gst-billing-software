@@ -76,15 +76,32 @@ export function isAdvancedFieldSet(values: AdvancedValues, field: AdvancedField)
 }
 
 /**
- * Shown when the section is open, when it was used last time, or when it holds
- * a value: a set field is never hidden, so nothing is saved out of sight.
+ * The advanced fields that sit in the open part of the form: used last time, or
+ * holding a value, so nothing is saved out of sight. Fields are only ever added
+ * to `pinned`, never removed, so a field that is in the open part stays there
+ * while the form is open, however it is ticked, unticked or edited. Judging
+ * "set" against the live form made "Keep count of stock" (set only while
+ * unticked) jump into "More options" the moment it was ticked (#1310). Returns
+ * the same set when nothing is added.
  */
-export function isAdvancedFieldVisible(
-  field: AdvancedField,
+export function pinAdvancedFields(
+  pinned: ReadonlySet<AdvancedField>,
   values: AdvancedValues,
   prefs: ProductFormPrefs,
+): ReadonlySet<AdvancedField> {
+  const added = ADVANCED_FIELDS.filter(
+    (field) => !pinned.has(field) && (prefs.used.includes(field) || isAdvancedFieldSet(values, field)),
+  );
+  return added.length === 0 ? pinned : new Set([...pinned, ...added]);
+}
+
+/** Shown when "More options" is open, or when the field is pinned to the open part. */
+export function isAdvancedFieldVisible(
+  field: AdvancedField,
+  pinned: ReadonlySet<AdvancedField>,
+  prefs: ProductFormPrefs,
 ): boolean {
-  return prefs.showAdvanced || prefs.used.includes(field) || isAdvancedFieldSet(values, field);
+  return prefs.showAdvanced || pinned.has(field);
 }
 
 export function usedAdvancedFields(values: AdvancedValues): AdvancedField[] {
