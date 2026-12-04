@@ -107,6 +107,10 @@ def _validate_resource(db: Session, company_id: int, payload: ShareLinkCreate) -
         quotation = get_quotation(db, company_id, payload.resource_id)
         if quotation is None or quotation.status == STATUS_CANCELLED:
             raise HTTPException(status_code=404, detail="Quotation not found")
+        # Deleting a ledger cancels its documents (#1050), and a cancelled one cannot be
+        # shared. A quotation whose invoice moved to another ledger kept its status (#1364).
+        if get_ledger(db, company_id, quotation.ledger_id) is None:
+            raise HTTPException(status_code=404, detail="Quotation not found")
         return
 
     raise HTTPException(status_code=400, detail="Unsupported resource_type")

@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, inspect
 from sqlalchemy.orm import Session
 
@@ -45,7 +45,17 @@ from src.schemas.company import (
     CompanyTermCreate,
     CompanyTermOut,
     CompanyTermUpdate,
+    InvoiceDesignUpdate,
 )
+from src.services.invoice_design_sample import render_sample_invoice_pdf
+from src.services.pdf_templates.invoice_design import (
+    InvoiceAccentName,
+    InvoiceDesignName,
+    InvoiceLogoPosition,
+    design_for,
+    resolve_design,
+)
+from src.services.share_documents import build_pay_qr_card_html, invoice_bank_accounts
 
 router = APIRouter()
 
@@ -190,6 +200,7 @@ def _serial_company_terms(company_id: int, db: Session) -> None:
 
 def _company_to_out(company: CompanyProfile) -> CompanyProfileOut:
     """Convert company to output schema with terms eagerly loaded."""
+    design = design_for(company)
     return CompanyProfileOut(
         id=company.id,
         name=company.name,
@@ -212,6 +223,9 @@ def _company_to_out(company: CompanyProfile) -> CompanyProfileOut:
         additional_company_info=company.additional_company_info,
         show_sku_on_pdf=company.show_sku_on_pdf,
         default_pdf_paper=company.default_pdf_paper or "a4",
+        invoice_design=design.name,
+        invoice_accent=design.accent,
+        invoice_logo_position=design.logo_position,
         eway_enabled=company.eway_enabled,
         eway_local_threshold=company.eway_local_threshold,
         eway_interstate_threshold=company.eway_interstate_threshold,
@@ -616,6 +630,58 @@ def remove_logo(
     db.commit()
     db.refresh(profile)
     return _company_to_out(profile)
+
+
+# ---------------------------------------------------------------------------
+# Invoice design (#1307)
+# ---------------------------------------------------------------------------
+
+@router.put("/invoice-design", response_model=CompanyProfileOut)
+def update_invoice_design(
+    payload: InvoiceDesignUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_company_role(UserRole.admin, UserRole.manager)),
+    profile: CompanyProfile = Depends(get_active_company),
+):
+    """Save how this company's A4 sales invoices look. Applies to every invoice's
+    PDF from now on, old ones included (it is read when the PDF is made)."""
+    profile.invoice_design = payload.invoice_design
+    profile.invoice_accent = payload.invoice_accent
+    profile.invoice_logo_position = payload.invoice_logo_position
+    db.commit()
+    db.refresh(profile)
+    return _company_to_out(profile)
+
+
+@router.get("/invoice-design/preview")
+def preview_invoice_design(
+    request: Request,
+    invoice_design: InvoiceDesignName | None = Query(None),
+    invoice_accent: InvoiceAccentName | None = Query(None),
+    invoice_logo_position: InvoiceLogoPosition | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    profile: CompanyProfile = Depends(get_active_company),
+):
+    """A4 PDF of a made-up bill (SAMPLE-001) in the given design, or the saved one
+    for anything left out. Built in memory: it never creates an invoice."""
+    saved = design_for(profile)
+    design = resolve_design(
+        invoice_design or saved.name,
+        invoice_accent or saved.accent,
+        invoice_logo_position or saved.logo_position,
+    )
+    # The pay QR is shown when the company prints one, pointing at the app itself:
+    # a sample has no share page of its own.
+    pay_qr_html = build_pay_qr_card_html(str(request.base_url)) if profile.show_pay_qr_on_invoice else ""
+    pdf = render_sample_invoice_pdf(
+        profile, design, invoice_bank_accounts(db, profile.id), pay_qr_html=pay_qr_html
+    )
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="sample-bill.pdf"'},
+    )
 
 
 # ---------------------------------------------------------------------------

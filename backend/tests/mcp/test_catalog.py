@@ -28,7 +28,7 @@ from src.mcp_server.schema import (
 )
 
 # Measured against the real spec on 2026-09-08.
-EXPECTED_OPERATIONS = 194  # Includes GET /api/tax-withholding-sections, the four /api/tds routes, the two TCS report routes and the three /api/products/bulk-update routes
+EXPECTED_OPERATIONS = 196  # Includes GET /api/tax-withholding-sections, the four /api/tds routes, the two TCS report routes, the three /api/products/bulk-update routes and the two /api/company/invoice-design routes
 EXPECTED_TOOLS = 151  # generated only; `search` and `fetch` are added on top
 # The /api/quotations routes added ten operations and ten tools, and the GSTR-3B
 # worksheet three of each.
@@ -53,7 +53,9 @@ EXPECTED_TOOLS = 151  # generated only; `search` and `fetch` are added on top
 # The three bulk product update routes are browser-only and add no tools.
 # The three monthly-repeat routes (#1225: due-to-repeat, skip, stop) are UI-only and
 # add three operations and no tool.
-EXPECTED_EXCLUDED = 42
+# The two invoice design routes (#1307: save, sample-bill preview) are a Settings
+# choice with a PDF preview, UI-only in v1, and add two operations and no tool.
+EXPECTED_EXCLUDED = 44
 EXPECTED_MULTIPART_SKIPPED = 1
 
 

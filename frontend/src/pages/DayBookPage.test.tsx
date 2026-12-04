@@ -87,4 +87,31 @@ describe('DayBookRegister', () => {
     expect(html.match(/register__row--link/g)).toHaveLength(2);
     expect(html.match(/register__chevron/g)).toHaveLength(2);
   });
+
+  it('names the side of each amount, marks the empty side, and gives a zero total no side', () => {
+    const render = (entry: DayBookEntry, visibleTotals: { debit: number; credit: number }) => renderToStaticMarkup(
+      <StaticRouter location="/day-book">
+        <DayBookRegister
+          days={[{ date: '2026-12-01', entries: [entry] }]}
+          activeCurrencyCode="INR"
+          filtered={false}
+          visibleTotals={visibleTotals}
+          onOpenEntry={() => {}}
+        />
+      </StaticRouter>,
+    );
+    const dr = '<span class="register__side"> Dr</span>';
+    const cr = '<span class="register__side"> Cr</span>';
+
+    const debit = render(makeEntry({ debit: 118, credit: 0 }), { debit: 118, credit: 0 });
+    expect(debit.split(dr)).toHaveLength(3); // the row and the total
+    expect(debit).not.toContain(cr);
+    expect(debit).toContain('register__credit register__num--empty');
+    expect(debit).not.toContain('register__debit register__num--empty');
+
+    const credit = render(makeEntry({ debit: 0, credit: 50 }), { debit: 0, credit: 50 });
+    expect(credit.split(cr)).toHaveLength(3);
+    expect(credit).not.toContain(dr);
+    expect(credit).toContain('register__debit register__num--empty');
+  });
 });

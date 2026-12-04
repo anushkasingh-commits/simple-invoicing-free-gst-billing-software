@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 from src.services.pdf_paper import Paper, is_thermal, render_pdf, resolve_paper
 from src.services.pdf_templates.thermal_template import build_thermal_copies, thermal_invoice_doc
+from src.services.pdf_templates.invoice_design import design_for
 
 from src.db.session import get_db
 from src.models.company_account import CompanyAccount
@@ -962,13 +963,13 @@ def _build_invoice_pdf(invoice: Invoice, products: list[Product], invoice_bank_a
         )
         return BytesIO(render_pdf(build_thermal_copies([doc], paper), paper))
     show_sku = active_company.show_sku_on_pdf if active_company else True
-    html = _build_invoice_html(invoice, products, invoice_bank_accounts, copy_label=_copy_label(1), show_sku=show_sku, serials=serials, pay_qr_html=pay_qr_html, settlement=settlement, paper=paper)
+    html = _build_invoice_html(invoice, products, invoice_bank_accounts, copy_label=_copy_label(1), show_sku=show_sku, serials=serials, pay_qr_html=pay_qr_html, settlement=settlement, paper=paper, design=design_for(active_company))
     return BytesIO(render_pdf(html, paper))
 
 
 def _build_multi_copy_invoice_pdf(invoice: Invoice, products: list[Product], invoice_bank_accounts: list[CompanyAccount], copies: int, active_company: CompanyProfile | None = None, serials: dict[int, list[str]] | None = None, pay_qr_html: str = "", settlement: dict[str, float] | None = None) -> BytesIO:
     show_sku = active_company.show_sku_on_pdf if active_company else True
-    html = _build_multi_copy_invoice_html(invoice, products, invoice_bank_accounts, copies, show_sku=show_sku, serials=serials, pay_qr_html=pay_qr_html, settlement=settlement)
+    html = _build_multi_copy_invoice_html(invoice, products, invoice_bank_accounts, copies, show_sku=show_sku, serials=serials, pay_qr_html=pay_qr_html, settlement=settlement, design=design_for(active_company))
     return BytesIO(render_pdf(html))
 
 

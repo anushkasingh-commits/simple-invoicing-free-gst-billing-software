@@ -2,6 +2,14 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from src.core.validation import normalize_gstin, normalize_pan, normalize_tan, pan_from_gstin
 from src.services.pdf_paper import Paper
+from src.services.pdf_templates.invoice_design import (
+    DEFAULT_INVOICE_ACCENT,
+    DEFAULT_INVOICE_DESIGN,
+    DEFAULT_INVOICE_LOGO_POSITION,
+    InvoiceAccentName,
+    InvoiceDesignName,
+    InvoiceLogoPosition,
+)
 
 
 class CompanyTermOut(BaseModel):
@@ -103,6 +111,13 @@ class CompanyProfileUpdate(CompanyProfileBase):
 class CompanyProfileOut(CompanyProfileBase):
     id: int
     default_pdf_paper: Paper = "a4"
+    # The invoice design (#1307), as it prints: a never-picked value comes back as
+    # its default. Not on CompanyProfileBase, so the company form's PUT (which
+    # sends the whole form back) can never reset it; PUT /company/invoice-design
+    # changes it.
+    invoice_design: InvoiceDesignName = DEFAULT_INVOICE_DESIGN
+    invoice_accent: InvoiceAccentName = DEFAULT_INVOICE_ACCENT
+    invoice_logo_position: InvoiceLogoPosition = DEFAULT_INVOICE_LOGO_POSITION
     enable_purchase_tds: bool = False
     enable_tcs: bool = False
     logo_data: str | None = None
@@ -111,6 +126,14 @@ class CompanyProfileOut(CompanyProfileBase):
 
     class Config:
         from_attributes = True
+
+
+class InvoiceDesignUpdate(BaseModel):
+    """PUT /company/invoice-design: all three, so the saved design is never half-set."""
+
+    invoice_design: InvoiceDesignName
+    invoice_accent: InvoiceAccentName
+    invoice_logo_position: InvoiceLogoPosition
 
 
 class CompanyProfileOutWithLogo(CompanyProfileOut):

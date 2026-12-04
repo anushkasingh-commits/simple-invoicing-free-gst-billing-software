@@ -169,3 +169,81 @@ def test_day_book_exports_reject_invalid_date_range(client):
 
     assert pdf_response.status_code == 400
     assert pdf_response.json()["detail"] == "from_date must be before or equal to to_date"
+
+
+def _seed_opening_balance_day(db_session):
+    _seed_day_book_rows(db_session)
+    other = Buyer(
+        id=2,
+        company_id=1,
+        name="Beta Traders",
+        address="7 Lane",
+        gst="29ABCDE1234F1ZW",
+        phone_number="9999999999",
+        email="beta@example.com",
+    )
+    db_session.add(other)
+    db_session.add_all([
+        Payment(company_id=1, ledger_id=1, voucher_type="opening_balance", amount=5000,
+                date=datetime(2026, 4, 1, 0, 0, 0), payment_number="OB-1", created_by=1, status="active"),
+        Payment(company_id=1, ledger_id=2, voucher_type="opening_balance", amount=-1200,
+                date=datetime(2026, 4, 1, 0, 0, 0), payment_number="OB-2", created_by=1, status="active"),
+        Payment(company_id=1, ledger_id=1, voucher_type="receipt", amount=100,
+                date=datetime(2026, 4, 1, 12, 0, 0), payment_number="RCPT-OB", mode="cash",
+                created_by=1, status="active"),
+    ])
+    db_session.commit()
+
+
+def test_day_book_screen_leaves_opening_balances_out(client, db_session):
+    _seed_opening_balance_day(db_session)
+
+    response = client.get("/api/ledgers/day-book", params={"from_date": "2026-04-01", "to_date": "2026-04-01"})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total_debit"] == 0
+    assert body["total_credit"] == 100
+    assert [entry["reference_number"] for entry in body["entries"]] == ["RCPT-OB"]
+
+
+def test_day_book_csv_leaves_opening_balances_out(client, db_session):
+    _seed_opening_balance_day(db_session)
+
+    response = client.get("/api/ledgers/day-book/csv", params={"from_date": "2026-04-01", "to_date": "2026-04-01"})
+
+    assert response.status_code == 200, response.text
+    lines = response.text.splitlines()
+    assert not any("Opening" in line or "OB-" in line for line in lines)
+    assert lines[-1] == ",,,,Totals,0.00,100.00"
+
+
+def test_day_book_pdf_leaves_opening_balances_out(client, db_session, monkeypatch):
+    from src.api.routes import ledgers as ledgers_routes
+
+    _seed_opening_balance_day(db_session)
+    captured = {}
+    real = ledgers_routes._build_day_book_html
+
+    def spy(**kwargs):
+        captured.update(kwargs)
+        return real(**kwargs)
+
+    monkeypatch.setattr(ledgers_routes, "_build_day_book_html", spy)
+
+    response = client.get("/api/ledgers/day-book/pdf", params={"from_date": "2026-04-01", "to_date": "2026-04-01"})
+
+    assert response.status_code == 200, response.text
+    assert captured["total_debit"] == 0
+    assert captured["total_credit"] == 100
+    assert [entry.reference_number for entry in captured["entries"]] == ["RCPT-OB"]
+
+
+def test_day_book_without_opening_balances_is_unchanged(client, db_session):
+    _seed_day_book_rows(db_session)
+
+    body = client.get("/api/ledgers/day-book", params={"from_date": "2026-04-01", "to_date": "2026-04-30"}).json()
+
+    assert body["total_debit"] == 1000
+    assert body["total_credit"] == 400
+    assert len(body["entries"]) == 2

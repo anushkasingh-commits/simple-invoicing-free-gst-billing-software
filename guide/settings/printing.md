@@ -26,6 +26,28 @@ The default is used for:
 
 Every document preview has a paper picker next to **Copies**. Use it when one print needs a different size. It changes only that print. Your default stays as it was.
 
+## Invoice design
+
+You can change how your A4 bills look. Go to [Settings → Company](../getting-started/company-setup) and find **Invoice design**, below your logo.
+
+Pick one of three designs:
+
+- **Standard** is plain, with light grey lines. It is the look you have today, and the default.
+- **Modern** has a colour band at the top with your logo.
+- **Classic** is boxed, black and white, like the bills Tally prints.
+
+Standard keeps the logo on the left and has no accent colour.
+
+For **Modern**, pick an accent colour: Blue, Maroon, Green, Orange, Purple or Black. Classic prints in black and white, so it has no accent colour. If you switch away from Modern and back, your colour is still there.
+
+For **Modern** and **Classic**, choose where your logo goes, **Left** or **Centre**. If you have not added a logo yet, add one in the logo section above.
+
+Tap **Preview with sample bill** to see the design on a made-up bill. The preview uses your choices before you save, and it saves nothing. You can print it or download it to test your printer.
+
+When you like it, tap **Save invoice design**. Customers see the new look on PDFs, emails and share links.
+
+Invoice design is for **A4** bills only. A5 and roll-printer (thermal) bills keep today's look.
+
 ## Which documents can print on thermal
 
 Thermal is offered for:

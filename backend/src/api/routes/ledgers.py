@@ -45,7 +45,7 @@ from src.services.invoice_payments import auto_allocate_outstanding_invoices, bu
 # _build_statement_html is re-exported for src.api.routes.email, which imports it
 # from here; the statement PDF itself is now rendered by src.services.share_documents.
 from src.services.pdf_templates import _build_day_book_html, _build_statement_html  # noqa: F401
-from src.services.pdf_templates.builders import _e
+from src.services.pdf_templates.builders import _e, _fmt_rate
 from src.services.share_documents import get_ledger as get_shared_ledger, render_statement_pdf
 from src.services.gst_tax_service import b2cl_limit, gstr1_section, india_now, invoice_filing_pos, is_b2cl_invoice, is_interstate_pos, needs_place_of_supply
 from src.services.uqc import hsn_uqc
@@ -336,6 +336,9 @@ def _build_day_book_data(
       .options(joinedload(Payment.account))
       .filter(Payment.date >= period_start)
       .filter(Payment.date <= period_end)
+      # An opening balance is a carried-forward amount, not a transaction of the
+      # day, so it stays out of the Day Book rows and totals (#1365).
+      .filter(Payment.voucher_type != "opening_balance")
       .order_by(Payment.date.asc(), Payment.id.asc())
       .all()
     )
@@ -1979,7 +1982,7 @@ def _build_tax_ledger_pdf_html(
             <td>{_e(entry.reference_number)}</td>
             <td class="party">{_e(entry.ledger_name)}</td>
             <td>{_e(entry.ledger_gst or '')}</td>
-            <td>{entry.gst_rate:.0f}%</td>
+            <td>{_fmt_rate(entry.gst_rate)}%</td>
             <td style="text-align:right">₹{entry.taxable_amount:,.2f}</td>
             <td style="text-align:right">₹{cgst:,.2f}</td>
             <td style="text-align:right">₹{sgst:,.2f}</td>

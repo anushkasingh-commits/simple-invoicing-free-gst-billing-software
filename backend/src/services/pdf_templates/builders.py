@@ -1,5 +1,6 @@
 """Helper functions for PDF template building."""
 
+from dataclasses import dataclass
 from html import escape
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -62,20 +63,18 @@ def _build_item_discount_html(item: InvoiceItem, currency: str | None, *, tax_in
     return _build_line_discount_html(item, currency, tax_inclusive=tax_inclusive) + _build_bill_discount_share_html(item, currency)
 
 
-def _build_line_discount_html(item: InvoiceItem, currency: str | None, *, tax_inclusive: bool) -> str:
-    """Muted sub-line under a product naming its discount and the amount it took off."""
+def line_discount_label(item: InvoiceItem, currency: str | None, *, tax_inclusive: bool) -> str:
+    """``Disc: 10% (-₹50.00)`` for a line's own discount; empty when it has none."""
     raw_value = float(item.discount_value or 0)
     if not item.discount_type or raw_value <= 0:
         return ""
     amount = float(item_discount_amount(item, tax_inclusive=tax_inclusive))
     if item.discount_type == "percentage":
-        label = f"Disc: {_fmt_rate(raw_value)}% (-{_fmt_currency(amount, currency)})"
-    else:
-        label = f"Disc: {_fmt_currency(amount, currency)} off"
-    return f"<br><span class=\"muted-text\">{label}</span>"
+        return f"Disc: {_fmt_rate(raw_value)}% (-{_fmt_currency(amount, currency)})"
+    return f"Disc: {_fmt_currency(amount, currency)} off"
 
 
-def _build_bill_discount_share_html(item: InvoiceItem, currency: str | None) -> str:
+def bill_discount_share_label(item: InvoiceItem, currency: str | None) -> str:
     """The line's share of a before-GST bill discount (#1154), and its taxable value after it.
 
     Empty on every line of an after-GST document, which stores no share.
@@ -84,7 +83,19 @@ def _build_bill_discount_share_html(item: InvoiceItem, currency: str | None) -> 
     if share <= 0:
         return ""
     taxable = _fmt_currency(float(item.taxable_amount or 0), currency)
-    return f"<br><span class=\"muted-text\">Bill discount: -{_fmt_currency(share, currency)} (taxable {taxable})</span>"
+    return f"Bill discount: -{_fmt_currency(share, currency)} (taxable {taxable})"
+
+
+def _build_line_discount_html(item: InvoiceItem, currency: str | None, *, tax_inclusive: bool) -> str:
+    """Muted sub-line under a product naming its discount and the amount it took off."""
+    label = line_discount_label(item, currency, tax_inclusive=tax_inclusive)
+    return f"<br><span class=\"muted-text\">{label}</span>" if label else ""
+
+
+def _build_bill_discount_share_html(item: InvoiceItem, currency: str | None) -> str:
+    """Muted sub-line with the line's share of a before-GST bill discount."""
+    label = bill_discount_share_label(item, currency)
+    return f"<br><span class=\"muted-text\">{label}</span>" if label else ""
 
 
 def tcs_label(rate, section_ref: str | None) -> str:
@@ -367,34 +378,63 @@ def _build_pdf_tax_row_cells(item: InvoiceItem, currency: str, interstate_supply
     ``compact`` (A5) leaves out the "Total Tax" cell, matching the header.
     """
     total_cell = "" if compact else f'<td class="right">{_fmt_currency(float(item.tax_amount or 0), currency)}</td>'
-    gst_rate = float(item.gst_rate or 0)
-    tax_amount = float(item.tax_amount or 0)
+    split = line_tax_split(item, interstate_supply)
 
     if interstate_supply:
-        igst_amount = float(item.igst_amount or 0)
-        if tax_amount > 0 and igst_amount == 0:
-            igst_amount = tax_amount
-        igst_rate = gst_rate if igst_amount > 0 else 0
         return (
-            f'<td class="right">{_fmt_rate(igst_rate)}%</td>'
-            f'<td class="right">{_fmt_currency(igst_amount, currency)}</td>'
+            f'<td class="right">{_fmt_rate(float(split.igst_rate))}%</td>'
+            f'<td class="right">{_fmt_currency(float(split.igst), currency)}</td>'
             + total_cell
         )
 
-    sgst_amount = float(item.sgst_amount or 0)
-    cgst_amount = float(item.cgst_amount or 0)
-    if tax_amount > 0 and sgst_amount == 0 and cgst_amount == 0:
-        cgst_amount = float(_money(Decimal(str(tax_amount)) / Decimal("2")))
-        sgst_amount = float(_money(Decimal(str(tax_amount)) - Decimal(str(cgst_amount))))
-
-    split_rate = gst_rate / 2 if (tax_amount > 0 or sgst_amount > 0 or cgst_amount > 0) else 0
     return (
-        f'<td class="right">{_fmt_rate(split_rate)}%</td>'
-        f'<td class="right">{_fmt_currency(sgst_amount, currency)}</td>'
-        f'<td class="right">{_fmt_rate(split_rate)}%</td>'
-        f'<td class="right">{_fmt_currency(cgst_amount, currency)}</td>'
+        f'<td class="right">{_fmt_rate(float(split.half_rate))}%</td>'
+        f'<td class="right">{_fmt_currency(float(split.sgst), currency)}</td>'
+        f'<td class="right">{_fmt_rate(float(split.half_rate))}%</td>'
+        f'<td class="right">{_fmt_currency(float(split.cgst), currency)}</td>'
         + total_cell
     )
+
+
+@dataclass(frozen=True)
+class LineTax:
+    """One line's GST, split the way the PDF prints it."""
+
+    cgst: Decimal
+    sgst: Decimal
+    igst: Decimal
+    # The CGST and SGST rate (half the GST rate), or 0 when the line has no tax.
+    half_rate: Decimal
+    # The IGST rate, or 0 when the line has no IGST.
+    igst_rate: Decimal
+
+    @property
+    def tax(self) -> Decimal:
+        return self.cgst + self.sgst + self.igst
+
+
+def line_tax_split(item: InvoiceItem, interstate_supply: bool) -> LineTax:
+    """A line's CGST + SGST, or IGST, for the PDF.
+
+    Lines saved before the split columns existed carry only ``tax_amount``: it is
+    split in two (intrastate) or read as IGST (interstate).
+    """
+    zero = Decimal("0")
+    gst_rate = Decimal(str(item.gst_rate or 0))
+    tax_amount = Decimal(str(item.tax_amount or 0))
+    if interstate_supply:
+        igst = Decimal(str(item.igst_amount or 0))
+        if tax_amount > 0 and igst == 0:
+            igst = tax_amount
+        return LineTax(zero, zero, igst, zero, gst_rate if igst > 0 else zero)
+
+    sgst = Decimal(str(item.sgst_amount or 0))
+    cgst = Decimal(str(item.cgst_amount or 0))
+    if tax_amount > 0 and sgst == 0 and cgst == 0:
+        cgst = _money(tax_amount / Decimal("2"))
+        sgst = _money(tax_amount - cgst)
+    half = gst_rate / 2 if (tax_amount > 0 or sgst > 0 or cgst > 0) else zero
+    return LineTax(cgst, sgst, zero, half, zero)
 
 
 def _build_pdf_tax_breakup_rows(invoice: Invoice, currency: str) -> str:

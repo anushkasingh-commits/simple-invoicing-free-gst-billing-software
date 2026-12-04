@@ -105,9 +105,11 @@ def _render_roll(html: str, width_mm: int):
 def render_pdf(html: str | list[str], paper: Paper = DEFAULT_PAPER) -> bytes:
     """Render document HTML to PDF bytes for ``paper``.
 
-    For a cut sheet ``html`` is one document (copies are already page-broken inside
-    it). For a thermal roll it is one HTML string per copy, and each copy comes out
-    as one page of exactly the length its content needs.
+    For a cut sheet ``html`` is usually one document (copies are already page-broken
+    inside it); a list renders each string as its own document and joins the pages,
+    which is how Modern and Classic invoice copies each count their own pages. For
+    a thermal roll it is one HTML string per copy, and each copy comes out as one
+    page of exactly the length its content needs.
     """
     if is_thermal(paper):
         htmls = [html] if isinstance(html, str) else list(html)

@@ -1733,6 +1733,118 @@ input[type='radio'] {
   }
 }
 
+/* The side of an amount. Wider screens name it in the column heading. */
+.register__side {
+  display: none;
+}
+
+/* Day Book on a phone: each voucher is a stacked row, with no sideways scroll. */
+@media (max-width: 720px) {
+  .register-scroll {
+    overflow-x: visible;
+  }
+
+  .register-scroll > .register {
+    min-width: 0;
+  }
+
+  .register__head,
+  .register__num--empty {
+    display: none;
+  }
+
+  .register__side {
+    display: inline;
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+
+  /* Reads number and amount, party, type and date, particulars. An amount too
+     long to sit beside its number wraps under it. */
+  .register__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-block: 12px;
+  }
+
+  /* The tag and the number leave their shared cell to sit on different lines. */
+  .register__row .register__voucher {
+    display: contents;
+  }
+
+  .register__row .register__ref {
+    order: 1;
+    min-width: 0;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+  }
+
+  .register__row .register__num {
+    order: 2;
+    margin-left: auto;
+    font-size: 1rem;
+    font-weight: 800;
+  }
+
+  .register__row .register__ledger {
+    order: 3;
+    flex: 0 0 100%;
+    font-weight: 600;
+  }
+
+  .register__row .register__tag {
+    order: 4;
+    margin-right: 6px;
+    padding: 2px 9px;
+    font-size: 0.76rem;
+  }
+
+  .register__row .register__date {
+    order: 5;
+    display: block;
+    font-size: 0.82rem;
+  }
+
+  .register__row .register__particulars {
+    order: 6;
+    flex: 0 0 100%;
+    font-size: 0.82rem;
+  }
+
+  /* The totals are a card under the last voucher. */
+  .register__foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 10px;
+    margin-top: 12px;
+    padding: 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+  }
+
+  .register__foot > span:empty {
+    display: none;
+  }
+
+  .register__foot-label {
+    flex: 0 0 100%;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .register__foot .register__num {
+    font-size: 1.05rem;
+  }
+
+  .register__foot .register__credit {
+    margin-left: auto;
+  }
+}
+
 .stat-card,
 .panel,
 .card {
@@ -11375,4 +11487,204 @@ a.ledger-chip:focus-visible {
 
 @media (max-width: 767px) {
   .print-tips__footer .button { width: 100%; min-height: 48px; }
+}
+
+/* ── Invoice design picker (#1307) ── */
+.invoice-design {
+  gap: 18px;
+}
+
+.invoice-design__intro {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+}
+
+.invoice-design__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.invoice-design__card {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+  padding: 4px 4px 8px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: rgb(var(--rgb-panel-field) / 0.55);
+  cursor: pointer;
+}
+
+.invoice-design__card input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.invoice-design__card:has(input:focus-visible) {
+  outline: 3px solid rgb(var(--rgb-accent) / 0.5);
+  outline-offset: 2px;
+}
+
+.invoice-design__card.is-selected {
+  border-color: var(--accent);
+  background: rgb(var(--rgb-accent) / 0.08);
+}
+
+.invoice-design__name {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.invoice-design__desc {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.invoice-design__selected {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+/* The sketch of a bill. Paper is white on purpose, in every theme. */
+.invoice-design__sheet {
+  --invoice-design-ink: #1f2937;
+  --invoice-design-rule: #475569;
+  --invoice-design-soft: #cbd5e1;
+  --invoice-design-fill: #e2e8f0;
+  --invoice-design-paper: #fff;
+  position: relative;
+  aspect-ratio: 1 / 1.414;
+  overflow: hidden;
+  border: 1px solid rgb(15 29 48 / 0.22);
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(15 29 48 / 0.18);
+}
+
+.invoice-design__sheet i {
+  position: absolute;
+  display: block;
+  height: 2px;
+  border-radius: 1px;
+  background: #94a3b8;
+}
+
+.invoice-design__sheet b {
+  position: absolute;
+  display: block;
+}
+
+.invoice-design__label {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.invoice-design__swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.invoice-design__swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.invoice-design__swatch-dot {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(15 29 48 / 0.25);
+}
+
+.invoice-design__swatch svg {
+  position: relative;
+  visibility: hidden;
+}
+
+.invoice-design__swatch.is-selected {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--text);
+}
+
+.invoice-design__swatch.is-selected svg {
+  visibility: visible;
+}
+
+.invoice-design__swatch:focus-visible {
+  outline: 3px solid rgb(var(--rgb-accent) / 0.6);
+  outline-offset: 3px;
+}
+
+.invoice-design__segmented {
+  display: flex;
+  width: 100%;
+  max-width: 320px;
+}
+
+.invoice-design__segmented .button {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.invoice-design__note {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.invoice-design__hint {
+  margin-top: 8px;
+}
+
+.invoice-design__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.invoice-design__actions .button {
+  min-height: 44px;
+}
+
+@media (min-width: 768px) {
+  .invoice-design__grid {
+    max-width: 560px;
+    gap: 14px;
+  }
+
+  .invoice-design__card {
+    padding: 10px 10px 12px;
+  }
+
+  .invoice-design__segmented {
+    max-width: 260px;
+  }
 }

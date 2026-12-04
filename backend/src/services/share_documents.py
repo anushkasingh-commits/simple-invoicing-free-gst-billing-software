@@ -44,6 +44,7 @@ from src.models.share_link import ShareLink
 from src.services.gst_tax_service import india_today
 from src.services.invoice_payments import build_invoice_payment_summaries
 from src.services.pdf_paper import Paper, ReportPaper, is_thermal, render_pdf, resolve_paper
+from src.services.pdf_templates.invoice_design import design_for
 from src.services.pdf_templates import _build_credit_note_html, _build_multi_copy_invoice_html, _build_quotation_html, _build_statement_html, _copy_label, _fmt_currency
 from src.services.pdf_templates.thermal_template import (
     build_thermal_copies,
@@ -515,6 +516,8 @@ def build_invoice_html(
         # otherwise encode the same QR three times.
         pay_qr_html=build_pay_qr_card_html(share_url),
         paper=paper,
+        # Read live, like show_sku: an old invoice re-renders in today's design.
+        design=design_for(company),
     )
 
 
@@ -936,7 +939,11 @@ def _quotation_summary(
         amount_label=_fmt_currency(float(quotation.total_amount or 0), quotation.company_currency_code or currency),
         date_label=_fmt_date(quotation.quotation_date),
         pdf_filename=f"{quotation.document_type}_{number}.pdf",
-        available=quotation.status != STATUS_CANCELLED,
+        # A deleted customer's quotation is closed whatever its status says (#1364),
+        # so links minted before the fix stop working too.
+        available=quotation.status != STATUS_CANCELLED
+        and quotation.ledger is not None
+        and quotation.ledger.deleted_at is None,
         logo_data=quotation.company_logo_data or logo_data,
         logo_mime_type=quotation.company_logo_mime_type or logo_mime_type,
         document_note=NOT_A_TAX_INVOICE_NOTE,

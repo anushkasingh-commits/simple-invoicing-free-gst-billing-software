@@ -885,13 +885,30 @@ def lock_invoice(db: Session, invoice_id: int, company_id: int | None) -> Invoic
     )
 
 
+def _ledger_is_gone(quotation: Quotation) -> bool:
+    ledger = quotation.ledger
+    return ledger is None or ledger.deleted_at is not None
+
+
 def reopen_after_invoice_cancelled(quotation: Quotation | None) -> None:
     """The deal is back on the table: an accepted quote returns to accepted, else open.
 
     The cancelled invoice keeps its link, so the history still shows it, until the
     quotation is next edited: see update_quotation.
+
+    Not for a quotation whose ledger was deleted (#1364). Deleting a ledger cancels its
+    documents for good (#1050), but a quotation whose invoice had moved to another
+    ledger was converted at that moment and so was left alone. It is cancelled here,
+    when its invoice goes, the same end the delete gives its other quotations: it
+    would otherwise reopen under a customer who no longer exists.
     """
     if quotation is None or quotation.status != STATUS_CONVERTED:
+        return
+    if _ledger_is_gone(quotation):
+        quotation.status = STATUS_CANCELLED
+        quotation.cancelled_at = datetime.utcnow()
+        quotation.converted_at = None
+        quotation.updated_at = quotation.cancelled_at
         return
     quotation.status = STATUS_ACCEPTED if quotation.accepted_at else STATUS_OPEN
     quotation.converted_at = None

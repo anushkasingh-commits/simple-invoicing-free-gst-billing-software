@@ -564,3 +564,69 @@ def test_a_receipt_with_tds_is_cancelled_before_its_invoice(client, db_session):
     allocation = db_session.query(PaymentInvoiceAllocation).filter_by(payment_id=receipt["id"]).one()
     assert allocation.invoice_id == invoice["id"]
     assert float(allocation.tds_amount) == 10000
+
+
+# ---------------------------------------------------------------------------
+# A quotation whose invoice moved to another customer (#1364)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def moved_invoice(client):
+    """Quotation for A, converted, its invoice edited over to B, then A deleted."""
+    seed_company(client)
+    widget = create_product(client, "WID-1")["id"]
+    a = _ledger(client, "Customer A", GST_KA)
+    b = _ledger(client, "Customer B")
+    quote = create_quotation(client, a, widget)
+    invoice = ok(convert_quotation(client, quote["id"]))
+    ok(client.put(f"/api/invoices/{invoice['id']}", json={
+        "ledger_id": b, "voucher_type": "sales",
+        "items": [{"product_id": widget, "quantity": 1, "unit_price": 100}],
+    }))
+    assert _delete(client, a).status_code == 200
+    return SimpleNamespace(a=a, b=b, quote=quote, invoice=invoice)
+
+
+def _status(client, quote) -> str:
+    return ok(client.get(f"/api/quotations/{quote['id']}"))["status"]
+
+
+def test_cancelling_the_moved_invoice_does_not_reopen_a_deleted_customers_quotation(client, moved_invoice):
+    # The invoice is B's and live, so the quotation stays closed while it stands.
+    assert _status(client, moved_invoice.quote) == "converted"
+
+    ok(client.delete(f"/api/invoices/{moved_invoice.invoice['id']}"))
+
+    assert _status(client, moved_invoice.quote) == "cancelled"
+    listed = ok(client.get("/api/quotations/", params={"status": "open"}))
+    assert moved_invoice.quote["id"] not in {row["id"] for row in listed["items"]}
+    assert client.get(f"/api/quotations/{moved_invoice.quote['id']}/conversion-draft").status_code == 409
+
+
+def test_a_deleted_customers_quotation_cannot_be_shared(client, moved_invoice):
+    ok(client.delete(f"/api/invoices/{moved_invoice.invoice['id']}"))
+
+    response = client.post("/api/share/", json={"resource_type": "quotation", "resource_id": moved_invoice.quote["id"]})
+
+    assert response.status_code == 404
+
+
+def test_a_deleted_customers_quotation_cannot_be_shared_even_if_still_converted(client, moved_invoice):
+    response = client.post("/api/share/", json={"resource_type": "quotation", "resource_id": moved_invoice.quote["id"]})
+
+    assert response.status_code == 404
+
+
+def test_an_existing_link_to_a_deleted_customers_quotation_reads_unavailable(client, db_session, moved_invoice):
+    """Data already in the bad state on a live server: open quotation, deleted ledger, live link."""
+    from src.models.quotation import STATUS_OPEN, Quotation
+    from src.services.share_documents import ensure_live_share_link
+
+    row = db_session.get(Quotation, moved_invoice.quote["id"])
+    row.status = STATUS_OPEN
+    db_session.flush()
+    link, _ = ensure_live_share_link(db_session, row.company_id, "quotation", row.id)
+    db_session.commit()
+
+    assert client.get(f"/s/{link.token}").status_code == 404
+    assert client.get(f"/s/{link.token}/pdf").status_code == 404

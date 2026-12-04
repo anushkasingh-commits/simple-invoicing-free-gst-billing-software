@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { getApiErrorMessage } from '../api/client';
 import StatusToasts from '../components/StatusToasts';
 import PaperSizePicker from '../components/PaperSizePicker';
+import useMediaQuery, { NARROW_QUERY } from '../hooks/useMediaQuery';
 import { usePaperChoice } from '../hooks/usePaperChoice';
 import ScopeBar, { Metric } from '../components/ScopeBar';
 import DateRangePresets from '../components/DateRangePresets';
@@ -50,6 +51,17 @@ export function dayBookEntryHref(
   if (entry.entry_type === 'invoice') return `/invoices-view?invoice_id=${entry.entry_id}`;
   if (entry.entry_type === 'credit_note') return `/credit-notes?cn_id=${entry.entry_id}`;
   return null;
+}
+
+/** An amount with its side. The " Dr" or " Cr" shows only on a phone, where no
+ *  column heading names the side. Zero has no side. */
+function SidedAmount({ amount, side, currencyCode }: { amount: number; side: 'Dr' | 'Cr'; currencyCode: string }) {
+  return (
+    <>
+      {formatCurrency(amount, currencyCode)}
+      {amount > 0 ? <span className="register__side"> {side}</span> : null}
+    </>
+  );
 }
 
 type DayBookRegisterProps = {
@@ -118,16 +130,16 @@ export function DayBookRegister({
                       )
                     ) : null}
                   </span>
-                  <span className="register__cell">{entry.ledger_name}</span>
-                  <span className="register__cell table-subtext">{entry.particulars}</span>
-                  <span className="register__num register__debit">
+                  <span className="register__cell register__ledger">{entry.ledger_name}</span>
+                  <span className="register__cell register__particulars table-subtext">{entry.particulars}</span>
+                  <span className={`register__num register__debit${entry.debit > 0 ? '' : ' register__num--empty'}`}>
                     {entry.debit > 0
-                      ? formatCurrency(entry.debit, activeCurrencyCode)
+                      ? <SidedAmount amount={entry.debit} side="Dr" currencyCode={activeCurrencyCode} />
                       : <span className="register__nil">—</span>}
                   </span>
-                  <span className="register__num register__credit">
+                  <span className={`register__num register__credit${entry.credit > 0 ? '' : ' register__num--empty'}`}>
                     {entry.credit > 0
-                      ? formatCurrency(entry.credit, activeCurrencyCode)
+                      ? <SidedAmount amount={entry.credit} side="Cr" currencyCode={activeCurrencyCode} />
                       : <span className="register__nil">—</span>}
                   </span>
                   {href ? <span className="register__chevron" aria-hidden="true">›</span> : null}
@@ -143,12 +155,12 @@ export function DayBookRegister({
           <span className="register__date" />
           <span />
           <span />
-          <span>{filtered ? 'Filtered total' : 'Period total'}</span>
+          <span className="register__foot-label">{filtered ? 'Filtered total' : 'Period total'}</span>
           <span className="register__num register__debit">
-            {formatCurrency(visibleTotals.debit, activeCurrencyCode)}
+            <SidedAmount amount={visibleTotals.debit} side="Dr" currencyCode={activeCurrencyCode} />
           </span>
           <span className="register__num register__credit">
-            {formatCurrency(visibleTotals.credit, activeCurrencyCode)}
+            <SidedAmount amount={visibleTotals.credit} side="Cr" currencyCode={activeCurrencyCode} />
           </span>
         </div>
       </div>
@@ -176,6 +188,7 @@ export default function DayBookPage() {
   const [paper, setPaper, requestPaper] = usePaperChoice(true);
 
   const activeCurrencyCode = company?.currency_code || 'INR';
+  const isNarrow = useMediaQuery(NARROW_QUERY);
 
   // A period change reruns this effect; the cleanup flips `cancelled` so a
   // slow response from an older date range can no longer win the race.
@@ -354,8 +367,8 @@ export default function DayBookPage() {
         )}
         metrics={(
           <>
-            <Metric label="Period debit" value={formatCurrency(dayBook?.total_debit ?? 0, activeCurrencyCode)} />
-            <Metric label="Period credit" value={formatCurrency(dayBook?.total_credit ?? 0, activeCurrencyCode)} />
+            <Metric label="Period debit" value={<SidedAmount amount={dayBook?.total_debit ?? 0} side="Dr" currencyCode={activeCurrencyCode} />} />
+            <Metric label="Period credit" value={<SidedAmount amount={dayBook?.total_credit ?? 0} side="Cr" currencyCode={activeCurrencyCode} />} />
           </>
         )}
         actions={(
@@ -420,7 +433,7 @@ export default function DayBookPage() {
             id="day-book-search"
             className="input"
             type="search"
-            placeholder="Reference, ledger or particulars"
+            placeholder={isNarrow ? 'Name or number' : 'Reference, ledger or particulars'}
             value={search}
             onChange={(event) => updateDayBookFilters({ search: event.target.value })}
           />

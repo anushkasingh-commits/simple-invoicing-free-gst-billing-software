@@ -61,6 +61,10 @@ EXCLUDED_OPERATIONS: frozenset[tuple[str, str]] = frozenset(
         # Monthly repeat (#1225): the "Bills due to repeat" card and its Skip and Stop
         # are UI-only in v1, kept out so the tool list stays inside its byte budget.
         # The repeat itself is a field on invoices_create and invoices_update.
+        # Invoice design (#1307): a Settings choice with a PDF preview, UI-only in
+        # v1 and kept out so the tool list stays inside its byte budget.
+        ("PUT", "/api/company/invoice-design"),
+        ("GET", "/api/company/invoice-design/preview"),
         ("GET", "/api/invoices/due-to-repeat"),
         ("POST", "/api/invoices/{invoice_id}/repeat/skip"),
         ("POST", "/api/invoices/{invoice_id}/repeat/stop"),

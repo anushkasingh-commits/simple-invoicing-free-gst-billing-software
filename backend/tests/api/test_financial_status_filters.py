@@ -298,10 +298,11 @@ def test_ledger_statement_supports_signed_opening_balance_entries(db_session):
     assert entry_by_id[period_payment.id].debit == pytest.approx(5.0)
 
 
-def test_day_book_supports_signed_opening_balance_entries(db_session):
+def test_day_book_leaves_signed_opening_balance_entries_out(db_session):
     user, ledger, _ = _seed_basics(db_session)
     opening_positive = _add_payment(db_session, ledger, user, 25, datetime(2026, 1, 20, 10, 0, 0), voucher_type="opening_balance")
     opening_negative = _add_payment(db_session, ledger, user, -12, datetime(2026, 1, 21, 10, 0, 0), voucher_type="opening_balance")
+    receipt = _add_payment(db_session, ledger, user, 7, datetime(2026, 1, 22, 10, 0, 0))
     db_session.commit()
 
     result = get_day_book(
@@ -311,12 +312,13 @@ def test_day_book_supports_signed_opening_balance_entries(db_session):
         _=user,
     )
 
-    assert result.total_debit == pytest.approx(25.0)
-    assert result.total_credit == pytest.approx(12.0)
-    entry_by_id = {entry.entry_id: entry for entry in result.entries}
-    assert entry_by_id[opening_positive.id].voucher_type == "Opening Balance"
-    assert entry_by_id[opening_positive.id].debit == pytest.approx(25.0)
-    assert entry_by_id[opening_negative.id].credit == pytest.approx(12.0)
+    # Opening balances are carried-forward amounts, not the day's transactions (#1365).
+    assert result.total_debit == pytest.approx(0.0)
+    assert result.total_credit == pytest.approx(7.0)
+    entry_ids = {entry.entry_id for entry in result.entries}
+    assert opening_positive.id not in entry_ids
+    assert opening_negative.id not in entry_ids
+    assert receipt.id in entry_ids
 
 
 

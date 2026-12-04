@@ -1128,8 +1128,8 @@ def test_restoring_never_revives_a_quote_of_a_deleted_ledger(setup):
     assert detail["cancelled_at"] is not None
 
 
-def test_restoring_converts_a_reopened_quote_even_if_its_ledger_was_deleted(setup):
-    """Quote stayed converted when its ledger was deleted; cancel reopens it; restore converts it (#886)."""
+def test_a_deleted_ledgers_quote_is_cancelled_with_its_moved_invoice_and_stays_so_on_restore(setup):
+    """Quote stayed converted when its ledger was deleted; cancelling the invoice cancels it (#1364)."""
     client, ledger, product = setup
     ledger_b = create_ledger(client, name="Other Customer", gst=GST_KA)
     quote = create_quotation(client, ledger["id"], product["id"])
@@ -1142,12 +1142,12 @@ def test_restoring_converts_a_reopened_quote_even_if_its_ledger_was_deleted(setu
     ok(client.post(f"/api/ledgers/{ledger['id']}/delete-with-entries"))
     assert ok(client.get(f"/api/quotations/{quote['id']}"))["status"] == "converted"
     ok(client.delete(f"/api/invoices/{invoice['id']}"))
-    assert ok(client.get(f"/api/quotations/{quote['id']}"))["status"] == "open"
+    assert ok(client.get(f"/api/quotations/{quote['id']}"))["status"] == "cancelled"
 
     restored = ok(client.post(f"/api/invoices/{invoice['id']}/restore"))
 
     assert restored["status"] == "active"
-    assert ok(client.get(f"/api/quotations/{quote['id']}"))["status"] == "converted"
+    assert ok(client.get(f"/api/quotations/{quote['id']}"))["status"] == "cancelled"
 
 
 def test_restoring_over_a_later_decline_leaves_no_decline_behind(setup):

@@ -242,6 +242,16 @@ export type CompanyTermOut = {
 
 export type PdfPaper = 'a4' | 'a5' | 'thermal80' | 'thermal58';
 
+export type InvoiceDesign = 'standard' | 'modern' | 'classic';
+export type InvoiceAccent = 'blue' | 'maroon' | 'green' | 'orange' | 'purple' | 'black';
+export type InvoiceLogoPosition = 'left' | 'centre';
+
+export type InvoiceDesignChoice = {
+  invoice_design: InvoiceDesign;
+  invoice_accent: InvoiceAccent;
+  invoice_logo_position: InvoiceLogoPosition;
+};
+
 export type CompanyProfile = {
   id: number;
   name: string;
@@ -270,6 +280,10 @@ export type CompanyProfile = {
   eway_always_show_button: boolean;
   show_pay_qr_on_invoice: boolean;
   show_upi_pay_button: boolean;
+  // Invoice design (#1307). Always present: the server sends the effective value.
+  invoice_design: InvoiceDesign;
+  invoice_accent: InvoiceAccent;
+  invoice_logo_position: InvoiceLogoPosition;
   // TDS (#768, #770)
   enable_purchase_tds?: boolean;
   /** Optional TCS on sales invoices (#769). Off by default. */
