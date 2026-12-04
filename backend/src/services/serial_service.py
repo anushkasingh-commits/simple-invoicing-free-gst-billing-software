@@ -772,7 +772,10 @@ class SerialManager:
         billed: dict[int, list[str]] = {}
         for item in invoice.items or []:
             if item.billed_serials is not None:
-                billed.setdefault(item.product_id, list(item.billed_serials))
+                # A product split over lines has one record per line: together
+                # they are what it sold, each unit once (#1369).
+                codes = billed.setdefault(item.product_id, [])
+                codes.extend(code for code in item.billed_serials if code not in codes)
         return billed
 
     @staticmethod

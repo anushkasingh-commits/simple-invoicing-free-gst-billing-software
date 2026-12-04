@@ -41,6 +41,7 @@ from src.services.gst_tax_service import (
 from src.services.invoice_payments import payment_allocated_total
 from src.services.tcs import buyer_pan, resolve_tcs
 from src.services.inventory_service import InventoryManager
+from src.services.line_serials import split_over_lines
 from src.services.serial_service import SerialManager
 from src.core.config import settings
 from src.core.currency import format_currency
@@ -704,6 +705,16 @@ class InvoiceProcessor:
 
         # Create InvoiceItem ORM objects
         created_items: list[InvoiceItem] = []
+        # A product on several lines shares its serials over them (#1369).
+        quantities_by_product: dict[int, list[float]] = {}
+        for result in line_results:
+            quantities_by_product.setdefault(result["product"].id, []).append(
+                float(result["quantity_value"])
+            )
+        line_shares = {
+            product_id: iter(split_over_lines(linked_serials.get(product_id, []), quantities))
+            for product_id, quantities in quantities_by_product.items()
+        }
         for result in line_results:
             item_dtype = getattr(result["item_schema"], "discount_type", None)
             item_dval = (
@@ -744,7 +755,7 @@ class InvoiceProcessor:
                 billed_serials=(
                     None
                     if payload.voucher_type == "purchase"
-                    else linked_serials.get(result["product"].id, [])
+                    else next(line_shares[result["product"].id])
                 ),
             )
             created_items.append(invoice_item)

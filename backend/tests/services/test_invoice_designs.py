@@ -182,10 +182,15 @@ def test_a_zero_rated_line_shows_zero_rates():
 # Item rows: description, IMEI/SN, serials once
 # ---------------------------------------------------------------------------
 
-def test_serials_print_once_on_the_products_first_line():
+def test_a_product_on_two_lines_shares_its_serials_over_them_each_printed_once():
     items = [_item(1), _item(2), _item(1)]
-    assert serials_by_line(items, {1: ["A1", "A2"], 2: ["B1"]}) == [["A1", "A2"], ["B1"], []]
+    # Lines of quantity 1: the first takes one serial, the last takes the rest (#1369).
+    assert serials_by_line(items, {1: ["A1", "A2"], 2: ["B1"]}) == [["A1"], ["B1"], ["A2"]]
     assert serials_by_line(items, None) == [[], [], []]
+    # A line's own record is used when the records share nothing.
+    items[0].billed_serials = ["A2"]
+    items[2].billed_serials = ["A1"]
+    assert serials_by_line(items, {1: ["A1", "A2"], 2: ["B1"]}) == [["A2"], ["B1"], ["A1"]]
 
 
 def test_item_sub_lines_are_description_then_imei_numbers_each_unbreakable():

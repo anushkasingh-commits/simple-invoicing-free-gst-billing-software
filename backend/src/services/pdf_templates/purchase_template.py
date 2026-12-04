@@ -4,6 +4,7 @@ from src.core.currency import resolve_currency_code
 from src.models.company_account import CompanyAccount
 from src.models.invoice import Invoice
 from src.models.product import Product
+from src.services.line_serials import serials_by_line
 
 from .builders import (
     _address_html,
@@ -71,7 +72,7 @@ def _build_purchase_invoice_html(
     table_colgroup = _build_pdf_table_colgroup(interstate_supply, compact=compact)
 
     product_map = {p.id: p for p in products}
-    serials_map = serials or {}
+    line_serials = serials_by_line(list(invoice.items or []), serials)
     tax_inclusive = bool(invoice.tax_inclusive)
 
     settlement_html = ""
@@ -98,7 +99,7 @@ def _build_purchase_invoice_html(
 
         item_discount_html = _build_item_discount_html(item, currency, tax_inclusive=tax_inclusive)
 
-        item_serials_html = _build_item_serials_html(serials_map.get(item.product_id))
+        item_serials_html = _build_item_serials_html(line_serials[idx - 1])
 
         item_rows += f"""
         <tr>

@@ -13,6 +13,7 @@ from decimal import Decimal
 
 logger = logging.getLogger(__name__)
 
+from src.services.line_serials import serials_by_line
 from src.services.pdf_paper import Paper, is_thermal, render_pdf, resolve_paper
 from src.services.pdf_templates.thermal_template import build_thermal_copies, thermal_invoice_doc
 from src.services.pdf_templates.invoice_design import design_for
@@ -107,8 +108,9 @@ def _enrich_items_with_serials(invoices: list[Invoice], db: Session) -> None:
     serials_by_invoice = SerialManager(db).serials_for_invoices(invoices)
     for inv in invoices:
         by_product = serials_by_invoice.get(inv.id, {})
-        for item in (inv.items or []):
-            setattr(item, "serial_numbers", by_product.get(item.product_id, []))
+        items = list(inv.items or [])
+        for item, codes in zip(items, serials_by_line(items, by_product)):
+            setattr(item, "serial_numbers", codes)
 
 
 def _to_invoice_out(

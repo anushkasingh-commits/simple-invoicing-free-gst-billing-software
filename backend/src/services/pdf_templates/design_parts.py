@@ -11,6 +11,7 @@ from decimal import Decimal
 from src.core.validation import GST_STATE_NAMES
 from src.models.invoice import Invoice, InvoiceItem
 from src.models.product import Product
+from src.services.line_serials import serials_by_line as _serials_by_line
 
 from .builders import (
     _amount_in_words_indian,
@@ -94,18 +95,8 @@ def state_name(code: str) -> str:
 # ---------------------------------------------------------------------------
 
 def serials_by_line(items: list[InvoiceItem], serials_map: dict[int, list[str]] | None) -> list[list[str]]:
-    """Each line's serials. Serials are looked up per product, so a product on two
-    lines prints them once, on its first line (until serials are linked to a line)."""
-    serials_map = serials_map or {}
-    seen: set[int] = set()
-    out: list[list[str]] = []
-    for item in items:
-        if item.product_id in seen:
-            out.append([])
-            continue
-        seen.add(item.product_id)
-        out.append(list(serials_map.get(item.product_id) or []))
-    return out
+    """Each line's serials: a product on two lines shows each serial on one line (#1369)."""
+    return _serials_by_line(items, serials_map)
 
 
 def item_sub_lines_html(

@@ -30,6 +30,7 @@ from src.services.invoice_discounts import (
     item_discount_amount,
     takes_discount_before_tax,
 )
+from src.services.line_serials import serials_by_line
 from src.services.pdf_paper import page_css, thermal_width_mm
 
 from .builders import (
@@ -418,15 +419,15 @@ def _line_items(doc_row, products, *, currency: str, serials=None, taxable_only=
     # Before GST with a bill discount (#1154): each item at its value before GST and
     # before its share of the discount, so the items add up to the Subtotal.
     before_tax = not taxable_only and shows_discount_before_tax(doc_row)
-    serials = serials or {}
+    line_serials = serials_by_line(list(doc_row.items or []), serials)
     items = []
-    for item in doc_row.items or []:
+    for index, item in enumerate(doc_row.items or []):
         prod = product_map.get(item.product_id)
         sub_lines = [item.description or ""]
         if discounts:
             sub_lines.append(_item_discount_line(item, currency, tax_inclusive))
-        if serials.get(item.product_id):
-            sub_lines.append("IMEI/SN: " + ", ".join(serials[item.product_id]))
+        if line_serials[index]:
+            sub_lines.append("IMEI/SN: " + ", ".join(line_serials[index]))
         items.append(
             ThermalItem(
                 name=prod.name if prod else f"Product #{item.product_id}",

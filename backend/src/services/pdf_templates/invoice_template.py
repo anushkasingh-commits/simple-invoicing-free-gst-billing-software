@@ -7,6 +7,7 @@ from src.models.product import Product
 
 from src.core.validation import GST_STATE_NAMES
 from src.services.gst_tax_service import invoice_is_interstate
+from src.services.line_serials import serials_by_line
 
 from .builders import (
     _address_html,
@@ -120,7 +121,7 @@ def _build_invoice_html(invoice: Invoice, products: list[Product], invoice_bank_
     table_colgroup = _build_pdf_table_colgroup(interstate_supply, show_sku=show_sku, compact=compact)
 
     product_map = {p.id: p for p in products}
-    serials_map = serials or {}
+    line_serials = serials_by_line(list(invoice.items or []), serials)
     tax_inclusive = bool(invoice.tax_inclusive)
 
     # Build line item rows
@@ -140,7 +141,7 @@ def _build_invoice_html(invoice: Invoice, products: list[Product], invoice_bank_
 
         item_discount_html = _build_item_discount_html(item, currency, tax_inclusive=tax_inclusive)
 
-        item_serials_html = _build_item_serials_html(serials_map.get(item.product_id))
+        item_serials_html = _build_item_serials_html(line_serials[idx - 1])
 
         if show_sku:
             item_rows += f"""
