@@ -44,7 +44,7 @@ from src.services.inventory_service import InventoryManager
 from src.services.serial_service import SerialManager
 from src.core.config import settings
 from src.core.currency import format_currency
-from src.core.validation import gst_rate_warning, stored_gst_rate
+from src.core.validation import gst_rate_warning, is_known_hsn_sac, stored_gst_rate
 from src.core.document_limits import QUANTITY_LIMIT
 from src.services.series import generate_next_number
 from src.services.company_access import company_scope, legacy_default_company
@@ -388,6 +388,40 @@ class InvoiceProcessor:
             )
             for item in items
         )
+
+    @staticmethod
+    def keep_billed_rates(payload: InvoiceCreate, saved_items: list) -> InvoiceCreate:
+        """The payload for an edit, with each line that was already on the bill keeping its billed GST rate and HSN/SAC.
+
+        The invoice composer does not send ``gst_rate`` or ``hsn_sac``, so without this
+        an edit prices every line at the product's rate today (#1381). A payload line
+        matches a saved line of the same product. The payload has no line id, so the
+        n-th payload line of a product takes the n-th saved line of that product, in
+        the order they were saved. A line with its own ``gst_rate`` or ``hsn_sac`` keeps
+        that. A line with no saved match (a new line, or more lines of a product than
+        before) is left to the product's current values. A saved line with no HSN/SAC, or one
+        that is not on GST's list, leaves it to the product, so that fixing the product
+        and saving the bill again still corrects it.
+        """
+        saved: dict[int, list] = {}
+        for saved_item in sorted(saved_items, key=lambda row: row.id or 0):
+            saved.setdefault(saved_item.product_id, []).append(saved_item)
+        seen: Counter = Counter()
+        lines = []
+        for line in payload.items:
+            index = seen[line.product_id]
+            seen[line.product_id] += 1
+            matches = saved.get(line.product_id, [])
+            if index >= len(matches):
+                lines.append(line)
+                continue
+            kept = {}
+            if line.gst_rate is None and matches[index].gst_rate is not None:
+                kept["gst_rate"] = float(matches[index].gst_rate)
+            if not line.hsn_sac and matches[index].hsn_sac and is_known_hsn_sac(matches[index].hsn_sac):
+                kept["hsn_sac"] = matches[index].hsn_sac
+            lines.append(line.model_copy(update=kept) if kept else line)
+        return payload.model_copy(update={"items": lines})
 
     def validate_gst_rates(
         self,

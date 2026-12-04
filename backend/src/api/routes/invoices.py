@@ -858,6 +858,9 @@ def update_invoice(
                 )
 
         processor = InvoiceProcessor(db)
+        # A line already on the bill keeps the GST rate and HSN/SAC it was billed
+        # with, unless the edit sets its own (#1381). Read before the old lines go.
+        payload = processor.keep_billed_rates(payload, list(invoice.items))
         previous_gst_lines = (
             processor.legacy_gst_lines(invoice.items) if invoice.voucher_type == "sales" else None
         )
